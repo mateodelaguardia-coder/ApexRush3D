@@ -545,6 +545,11 @@ function aiInit(c){c.comp=aiPlan(c,LAPS,-1);c.used={};c.used[c.comp]=1;c.tw=0;c.
  c.ret=0;c.ST=stAt(c);c.agg=.75+(c.ST.a-40)/59*.55;c.push=0;c.ch=0;c.seed=1+Math.random()*99;c.lapI=-1;c.lapF=1;c.pen=0;c.penCd=0;c.warn=0;c.offT=0;c.misT=0;c.misType='';c.spA=0;c.wallCd=0;c.slowT=0;c.lockT=null;c.skill=skAt(c);c.wideTo=0;aiTyreCol(c)}
 function hitAI(c,nx,nz,sp){if(sp<3)return;if(sp>7&&st=='race')evAdd('crash',ai.indexOf(c)+1,-1,sp*2.4);const hh=c.m.rotation.y,f=nx*Math.sin(hh)+nz*Math.cos(hh),l=nx*Math.cos(hh)-nz*Math.sin(hh),a=Math.min(1.5,sp*sp/900),z=c.dz;c.ch=Math.min(1,(c.ch||0)+Math.max(0,(sp-14)/34)*(.5+.6*Math.abs(f)));
  z.fw=Math.min(1,z.fw+a*Math.max(0,f));z.rw=Math.min(1,z.rw+a*Math.max(0,-f));z.pl=Math.min(1,z.pl+a*Math.max(0,l));z.pr=Math.min(1,z.pr+a*Math.max(0,-l));c.dm=Math.min(1,z.fw*.9+z.rw*.7+(z.pl+z.pr)*.5+(c.ch||0)*.9);if(c.dm>=.7&&!c.scFlag){c.scFlag=1;deploySC()}if((sp>16&&c.dm>=.85)||c.ch>=1)aiRetire(c)}
+let pitRed=0,pitHold0=0;
+function pitClearFor(sc){const W2=W/2+.2,P=sc?sc.p:pi,hit=(qp,qv,ql,qs)=>{if(!(ql<-W2||qs)||qv<3)return false;const bh=((P-qp)%N+N)%N*ds,fw=((qp-P)%N+N)%N*ds;return bh<50||fw<8};
+ for(const q of ai){if(q===sc||q.ret)continue;if(hit(q.p,q.v,q.lat,q.ps))return false}
+ if(sc&&hit(pi,v,plat,0))return false;return true}
+function pitGreen(){const ok=pitClearFor(null);if(ok){pitHold0=0;pitRed=0;return true}if(!pitHold0)pitHold0=performance.now();if(performance.now()-pitHold0>9000){pitHold0=0;pitRed=0;return true}pitRed=1;return false}
 function aiAcc(v,ps,d){d=d||0;const q=ps*(1+.025*d);let g=0;while(g<7&&v>GV[g]*q*.96)g++;const rp=v/(GV[g]*q),tq=rp<.3?.6+rp:rp<1?1:Math.max(0,1-(rp-1)*8);return(26-g*2.2)*ps*tq-(rp>1.02?(rp-1)*60:0)-.0011*v*v*(1-.25*d)}
 function placeAI(dt){if(qual==1)return;
  for(const c of ai){
@@ -566,7 +571,8 @@ function placeAI(dt){if(qual==1)return;
     const fast=-(W/2+1.4)-laneW(i0)*.27,box=-(W/2+1.4)-laneW(i0)*.67;
     if(c.ps==1){if(kk>-66)vt=22;latPit=-3+(fast+3)*smooth((kk+52)/16);if(kk>=c.pitK-8)c.ps=2}
     else if(c.ps==2){const d=(c.pitK-kk)*ds;if(pit&&!c.stopT&&Math.abs(c.pitK-pi)<9)c.skip=1;
-     if(c.skip){vt=22;latPit=fast;if(kk>=c.pitK+4){c.skip=0;c.ps=3}}else if(c.stopT>0){vt=0;latPit=box;c.stopT-=dt;if(c.stopT<=0){c.tw=0;c.comp=c.nextComp;c.used[c.comp]=1;aiTyreCol(c);c.dz={fw:0,rw:0,pl:0,pr:0};c.ch=Math.min(c.ch||0,.3);c.dm=c.ch*.9;c.scFlag=0;c.blown=0;fixTires(c.m.userData);c.nPit++;c.pitReq=0;c.pitAt=[.45,.55,.65][c.comp]+Math.random()*.1;c.ps=3}}
+     if(c.skip){vt=22;latPit=fast;if(kk>=c.pitK+4){c.skip=0;c.ps=3}}else if(c.stopT>0){vt=0;latPit=box;c.stopT-=dt;if(c.stopT<=0){c.tw=0;c.comp=c.nextComp;c.used[c.comp]=1;aiTyreCol(c);c.dz={fw:0,rw:0,pl:0,pr:0};c.ch=Math.min(c.ch||0,.3);c.dm=c.ch*.9;c.scFlag=0;c.blown=0;fixTires(c.m.userData);c.nPit++;c.pitReq=0;c.pitAt=[.45,.55,.65][c.comp]+Math.random()*.1;c.rel=1;c.relT=0}}
+     else if(c.rel){vt=0;latPit=box;c.relT+=dt;if(pitClearFor(c)||c.relT>9){c.rel=0;c.ps=3}}
      else{vt=Math.min(22,Math.max(0,d*.8));latPit=d<14?fast+(box-fast)*smooth(1-d/14):fast;if(d<.6&&c.v<.8){c.stopT=(2.3+c.dm*3)*c.tp.pt;c.nextComp=aiNext(c)}}}
     else{if(kk<36)vt=22;latPit=kk<36?box+(fast-box)*smooth((kk-c.pitK)/3):fast+(c.o0-fast)*smooth((kk-36)/16);if(kk>=54)c.ps=0}
     c.v+=Math.max(-45*dt,Math.min(25*dt,vt-c.v));
@@ -748,14 +754,14 @@ function upd(dt){if(st=='reveal'){revT+=dt;revSpin+=dt*.3*revE((revT-10.6)/1.5);
   if(rp>1.02)a-=(rp-1)*60;
   if(vf<.3&&a<0)a=0;
   a=Math.max(-am,Math.min(am,a));
-  const lc=Math.max(.4*am,Math.sqrt(Math.max(0,am*am-(.55*a)**2))),al=Math.max(-lc,Math.min(lc,-vl*11*Math.max(.4,1-.4*D.rw-.08*(D.sRL+D.sRR)))),dg=.0011*DS.dr*v*v*(1-.25*drsV)*(1+.25*(D.fwL+D.fwR)+.2*D.rw+.3*pod+.3*D.fl+.2*sus)+(off?v*.25:0)+Math.abs(vl)*.8+(blown?v*.1:0)+det*v*.12+D.ch*v*.15;
+  const lc=1.18*Math.max(.4*am,Math.sqrt(Math.max(0,am*am-(.55*a)**2))),al=Math.max(-lc,Math.min(lc,-vl*11*Math.max(.4,1-.4*D.rw-.08*(D.sRL+D.sRR)))),dg=.0011*DS.dr*v*v*(1-.25*drsV)*(1+.25*(D.fwL+D.fwR)+.2*D.rw+.3*pod+.3*D.fl+.2*sus)+(off?v*.25:0)+Math.abs(vl)*.8+(blown?v*.1:0)+det*v*.12+D.ch*v*.15;
   if(live){const ldw=Math.min(1,(Math.abs(al)+.6*Math.abs(a))/am+Math.abs(vl)/Math.max(v,5)*2);warm=Math.min(1,warm+dt*(.008+.035*ldw)*[1.4,1,.75][comp]*(v>8?1:.2))}if(live)tw=Math.min(1,tw+dt*smooth((warm-.3)/.4)*WS*.5*PLP.ws*DS.wr*COMPS[comp].w*(1+.8*sus)*(.0008+.0065*Math.pow(Math.min(1.8,(Math.abs(al)+.6*Math.abs(a))/am+Math.abs(vl)/Math.max(v,5)*3+(brk&&bk>.8?.25:0)),2)));if(live&&tw>=1&&!blown)blowout();
   vx+=(fx*a+lx*al-(v>.1?vx/v*dg:0))*dt;vz+=(fz*a+lz*al-(v>.1?vz/v*dg:0))*dt;
   if(brk&&Math.hypot(vx,vz)<.5){vx=vz=0}
   v=Math.hypot(vx,vz);slip=Math.abs(vl)/Math.max(v,5);
-  const vf2=Math.max(0,vx*fx+vz*fz),yt=(vf2*Math.tan(stw*.5*DS.tn/(1+(vf2/30)**2))/3.6)*Math.max(.3,1-.3*fwA-.06*(D.sFL+D.sFR)-.4*D.ch)+(((D.sFL+D.sRL)-(D.sFR+D.sRR))*.12+(D.pL-D.pR)*.1+(blown?blSide*.3:0)+(((D.sFL>=.85||D.sRL>=.85)?1:0)-((D.sFR>=.85||D.sRR>=.85)?1:0))*.25)*Math.min(1,vf2/25),yc=lc*1.1/Math.max(vf2,3);
+  const vf2=Math.max(0,vx*fx+vz*fz),yt=(vf2*Math.tan(stw*.5*DS.tn*1.15/(1+(vf2/42)**2))/3.6)*Math.max(.3,1-.3*fwA-.06*(D.sFL+D.sFR)-.4*D.ch)+(((D.sFL+D.sRL)-(D.sFR+D.sRR))*.12+(D.pL-D.pR)*.1+(blown?blSide*.3:0)+(((D.sFL>=.85||D.sRL>=.85)?1:0)-((D.sFR>=.85||D.sRR>=.85)?1:0))*.25)*Math.min(1,vf2/25),yc=lc*1.16/Math.max(vf2,3);
   yr+=(Math.max(-yc,Math.min(yc,yt))-yr)*Math.min(1,dt*14);
-  if(pit){vx=vz=yr=0;if(tyreWait){pitWait+=dt;if(pitWait>4)pickTyre(comp==0?1:comp==1?2:1)}else pitT-=dt;if(pitT<=0){pit=0;tw=0;pdn=1;for(const k in D)D[k]=k=='ch'?Math.min(D[k],.3):0;engT=.4;warm=.15;scTrig=0;blown=0;fixTires(pm.userData);closeTyres()}}
+  if(pit){vx=vz=yr=0;if(tyreWait){pitWait+=dt;if(pitWait>4)pickTyre(comp==0?1:comp==1?2:1)}else pitT-=dt;if(pitT<=0&&!pitGreen()){pitT=0}else if(pitT<=0){pitRed=0;pit=0;tw=0;pdn=1;for(const k in D)D[k]=k=='ch'?Math.min(D[k],.3):0;engT=.4;warm=.15;scTrig=0;blown=0;fixTires(pm.userData);closeTyres()}}
   h+=yr*dt;x+=vx*dt;z+=vz*dt;
   let bi=pi,bd=1e9;for(let k=-25;k<=25;k++){const i=(pi+k+N)%N,dx=x-pts[i].x,dz=z-pts[i].z,d=dx*dx+dz*dz;if(d<bd){bd=d;bi=i}}
   if(pi>N*.8&&bi<N*.2){lap++;qLapT.push(lapT);best=best?Math.min(best,lapT):lapT;lapT=0}else if(pi<N*.2&&bi>N*.8)lap--;
@@ -797,8 +803,8 @@ function upd(dt){if(st=='reveal'){revT+=dt;revSpin+=dt*.3*revE((revT-10.6)/1.5);
   st=='done'?'':(ip?'<small>PIT LANE — '+(SET.mph?'50 mph':'80 km/h')+' limit'+(SET.lim?' (limiter on)':' (L = limiter)')+' — stop in the glowing box</small>':lap==0&&lapT<1.2?'GO!':'');
 }
 const RACES=[
-{n:'Sunset Circuit',s:'Fast sweepers',laps:3,pts:[[0,0],[240,0],[460,0],[590,-45],[645,-165],[615,-285],[520,-325],[430,-285],[370,-210],[265,-185],[185,-240],[160,-360],[60,-430],[-70,-410],[-140,-320],[-145,-210],[-180,-120],[-110,-15]],sky:0x8fc3f0,grass:0x2f7d32,env:'green',mtn:0x6f8a9a,hill:0x3f8a3c,lum:.95,sun:.7,ai:[66,82],d:3},
-{n:'Hairpin Valley',s:'Tight & technical',laps:4,pts:[[0,0],[180,0],[340,-10],[430,-90],[400,-180],[300,-200],[250,-270],[300,-340],[410,-370],[440,-460],[350,-530],[210,-500],[150,-410],[60,-380],[-60,-410],[-160,-340],[-180,-220],[-250,-120],[-190,-20],[-90,0]],sky:0xe3b078,grass:0x8a7a3c,tree:0x6b6a2c,env:'desert',mtn:0xa4673a,hill:0xb8863f,lum:.9,sun:.8,fog:[150,1300],ai:[62,76],d:3},
+{n:'Sunset Circuit',s:'Tight and technical',laps:3,pts:[[0,0],[240,0],[460,0],[565,-45],[575,-120],[640,-185],[640,-265],[575,-310],[500,-285],[450,-215],[385,-190],[320,-230],[300,-310],[225,-370],[135,-345],[110,-260],[40,-215],[-30,-260],[-50,-350],[-125,-395],[-215,-340],[-220,-240],[-185,-150],[-195,-70],[-120,-8]],sky:0x8fc3f0,grass:0x2f7d32,env:'green',mtn:0x6f8a9a,hill:0x3f8a3c,lum:.95,sun:.7,ai:[66,82],d:3},
+{n:'Hairpin Valley',s:'Tight & technical',laps:5,pts:[[0,0],[144,0],[272,-8],[344,-72],[320,-144],[240,-160],[200,-216],[240,-272],[328,-296],[352,-368],[280,-424],[168,-400],[120,-328],[48,-304],[-48,-328],[-128,-272],[-144,-176],[-200,-96],[-152,-16],[-72,0]],sky:0xe3b078,grass:0x8a7a3c,tree:0x6b6a2c,env:'desert',mtn:0xa4673a,hill:0xb8863f,lum:.9,sun:.8,fog:[150,1300],ai:[62,76],d:3},
 {n:'Grand Speedway',s:'Long straights, hard braking',laps:3,pts:[[0,0],[250,0],[410,0],[650,0],[735,-30],[760,-110],[760,-260],[760,-390],[730,-460],[650,-480],[460,-480],[360,-480],[285,-455],[235,-365],[160,-325],[45,-355],[-45,-455],[-140,-485],[-250,-465],[-300,-385],[-300,-240],[-300,-90],[-260,-20],[-180,0]],sky:0xa9bccb,grass:0x3b7a3b,env:'flat',mtn:0x8a9aa8,hill:0x4b8a47,lum:1,sun:.55,ai:[72,92],d:4},
 {n:'Midnight Endurance',s:'Night race under floodlights',laps:5,pts:[[0,0],[300,0],[560,0],[700,-80],[720,-220],[640,-320],[500,-340],[420,-400],[300,-380],[240,-300],[120,-280],[40,-340],[-80,-360],[-200,-300],[-260,-180],[-230,-70],[-150,0]],sky:0x070b1d,grass:0x14301a,tree:0x0f3a1c,env:'night',mtn:0x141c34,hill:0x10261a,lum:.5,sun:.12,hl:1.4,fog:[80,1000],ai:[70,86],d:5},
 {n:'Harbour Streets',s:'City street circuit',laps:4,pts:[[0,0],[260,0],[520,0],[610,-70],[600,-170],[520,-230],[420,-220],[360,-290],[420,-370],[520,-400],[540,-490],[450,-550],[330,-520],[250,-450],[150,-470],[70,-400],[0,-310],[-110,-310],[-210,-250],[-230,-140],[-170,-40],[-100,0]],sky:0x9ec7ea,grass:0x7d8a78,env:'city',mtn:0x7d8fa3,hill:0x6c7f6c,lum:.95,sun:.7,fog:[150,1100],ai:[62,78],d:3},
@@ -1534,5 +1540,11 @@ function lightsUpd(dt){
  if(LT.el>=5+LT.hold){st='race';aiLaunch();paint(0);if(LT.jump)addPen(5,'JUMP START  +5s');LT=null;setTimeout(()=>{if(!LT)gantry.style.display='none'},700)}
 }
 (function watch(){if(st!='count'&&st!='race'){LT=null;gantry.style.display='none'}else if(st!='count')LT=null;requestAnimationFrame(watch)})();
+</script>
+<script>
+(()=>{const e=document.createElement('div');e.style.cssText='position:fixed;top:19%;left:50%;transform:translateX(-50%);z-index:12;display:none;pointer-events:none;background:#0c0c0ee6;border-radius:12px;padding:8px 16px;color:#fff;text-align:center;font:700 14px system-ui;letter-spacing:1px';
+e.innerHTML='<div id="plc" style="width:34px;height:34px;border-radius:50%;margin:0 auto 4px"></div><div id="plt"></div>';document.body.appendChild(e);
+const c=e.firstChild,t=e.lastChild;let last=-1;
+(function f(){requestAnimationFrame(f);const on=typeof pit!='undefined'&&pit&&(st=='race'||st=='done');if(!on){e.style.display='none';last=-1;return}e.style.display='block';const r=pitRed?1:0;if(r!==last){last=r;c.style.background=r?'#ff1801':'#18d84a';c.style.boxShadow='0 0 18px '+(r?'#ff1801':'#18d84a');t.textContent=r?'PIT EXIT RED - CAR IN PIT LANE':'PIT EXIT GREEN'}})()})();
 </script>
 </body></html>
