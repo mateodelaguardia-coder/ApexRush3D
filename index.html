@@ -1572,15 +1572,31 @@ function lobby(){const up=MP.room&&MP.room.connected(),inR=!!MP.code;$('mppick')
  $('mprooms').innerHTML=Object.entries(R).map(([c,n])=>'<div class="btn" data-c="'+c+'">'+c+' &middot; '+n.join(', ')+'</div>').join('')}
 const enter=c=>{MP.code=c;hello();setTimeout(lobby,300);lobby()};
 $('mpcfg').onchange=hello;
-$('mpnew').onclick=()=>{if(!MP.room)return;MP.hs=Date.now();const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';enter([0,1,2,3].map(()=>A[Math.random()*A.length|0]).join(''))};
-$('mpjoin').onclick=()=>{const c=$('mpcode').value.trim().toUpperCase();if(!MP.room)return;if(!all().some(p=>p.presence.rm===c)){$('mpst').textContent='No room with that code';return}MP.hs=null;enter(c)};
+$('mpnew').onclick=async()=>{if(!MP.room)return;const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',c=[0,1,2,3].map(()=>A[Math.random()*A.length|0]).join('');if(MP.room.p2p){$('mpst').textContent='Creating room...';try{await MP.room.host(c)}catch(e){$('mpst').textContent=e.message;return}}MP.hs=Date.now();enter(c)};
+$('mpjoin').onclick=async()=>{const c=$('mpcode').value.trim().toUpperCase();if(!MP.room)return;if(MP.room.p2p){$('mpst').textContent='Joining...';try{await MP.room.join(c)}catch(e){$('mpst').textContent=e.message;return}}else if(!all().some(p=>p.presence.rm===c)){$('mpst').textContent='No room with that code';return}MP.hs=null;enter(c)};
 $('mpcode').addEventListener('keydown',e=>e.stopPropagation(),true);
 $('mprooms').onclick=e=>{const c=e.target.dataset.c;if(c){MP.hs=null;enter(c)}};
+async function p2pRoom(){
+ if(!window.Peer)await new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';e.onload=ok;e.onerror=no;document.head.append(e)}).catch(()=>{});
+ if(!window.Peer)return null;
+ let peer=null,isH=false,id='local',mine={},others={},conns=[],cb=()=>{},t=0;
+ const send=(c,m)=>{if(c.open)c.send(m)},changed=()=>cb(),flush=()=>{t=0;conns.forEach(c=>send(c,{id,d:mine}))};
+ const leave=()=>{const p=peer;peer=null;conns=[];others={};id='local';isH=false;p&&p.destroy()};
+ function wire(c,got){c.on('open',()=>{conns.push(c);send(c,{id,d:mine});if(isH)for(const k in others)send(c,{id:k,d:others[k]})});
+  c.on('data',m=>{const k=isH?c.peer:m.id;if(m.gone)delete others[m.id];else others[k]=m.d;if(isH)conns.forEach(o=>o!==c&&send(o,{id:k,d:m.d}));got&&got();changed()});
+  c.on('close',()=>{conns=conns.filter(o=>o!==c);if(isH){delete others[c.peer];conns.forEach(o=>send(o,{id:c.peer,gone:1}))}else{others={};const e=document.getElementById('mpst');e.textContent='The host left the room.'}changed()})}
+ const open=(pid,then)=>new Promise((ok,no)=>{leave();const p=peer=new Peer(pid,window.PEERCFG),fail=m=>{clearTimeout(to);leave();no(new Error(m))},to=setTimeout(()=>fail('Could not connect. Try again, or try another network.'),15000),done=()=>{clearTimeout(to);ok()};
+  p.on('open',i=>{id=i;then(p,done)});p.on('error',e=>fail(e.type=='peer-unavailable'?'No room with that code':'Connection error: '+e.type))});
+ return{p2p:true,leave,connected:()=>true,onPeers:f=>{cb=f},
+  host:code=>open('apexrush-'+code,(p,done)=>{isH=true;p.on('connection',c=>wire(c));done()}),
+  join:code=>open(undefined,(p,done)=>wire(p.connect('apexrush-'+code,{reliable:true}),done)),
+  peers:()=>[{kind:'viewer',peer:id,presence:mine,sameTab:true},...Object.keys(others).map(k=>({kind:'viewer',peer:k,presence:others[k],sameTab:false}))],
+  presence:o=>{Object.assign(mine,o);if(!t)t=setTimeout(flush,50);setTimeout(changed,0);return Promise.resolve()}}}
 btn.onclick=async()=>{lob.style.display='flex';$('mpst').textContent='Connecting...';
- if(!MP.room){const r=window.claude?await claude.use('room'):null;if(!r){$('mpst').textContent='Multiplayer needs the shared link, signed in to Claude, with an invite from the owner.';return}MP.room=r;
+ if(!MP.room){const r=window.claude?await claude.use('room'):await p2pRoom();if(!r){$('mpst').textContent='Multiplayer needs the shared link, signed in to Claude, with an invite from the owner.';return}MP.room=r;
   r.onPeers(()=>{for(const p of [hostP()].filter(Boolean)){const g=p.presence.go;if(g&&!MP.seen[g.id]){const mine=me();if(mine&&Array.isArray(g.order)&&g.order.includes(mine.peer))begin(g)}}if(lob.style.display!='none')lobby()},()=>{$('mpst').textContent='Multiplayer is not available for this account.'})}
  hello();setTimeout(lobby,500)};
-$('mpx').onclick=()=>{if(MP.code){MP.code=null;MP.room.presence({go:null});hello();lobby();return}lob.style.display='none';MP.room&&MP.room.presence({mp:null,go:null})};
+$('mpx').onclick=()=>{if(MP.code){MP.code=null;MP.room.presence({go:null});MP.room.p2p&&MP.room.leave();hello();lobby();return}lob.style.display='none';MP.room&&MP.room.presence({mp:null,go:null})};
 $('mpgo').onclick=()=>{const L=peers();if(!me()||!isHost())return;const g={...readCfg(),id:Date.now()+'-'+Math.random().toString(36).slice(2,7),tr:+$('mptr').value,laps:+$('mplp').value,order:L.map(p=>p.peer).sort(()=>Math.random()-.5).slice(0,20)};MP.room.presence({go:g});begin(g)};
 function clearCars(){for(const k in MP.cars)S.remove(MP.cars[k].m);MP.cars={}}
 function begin(g){const rc=RACES[g.tr|0];if(!rc||MP.seen[g.id])return;MP.seen[g.id]=1;const mine=me();if(!mine)return;
